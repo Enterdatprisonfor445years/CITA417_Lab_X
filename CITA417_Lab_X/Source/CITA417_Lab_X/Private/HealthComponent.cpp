@@ -2,21 +2,18 @@
 
 
 #include "HealthComponent.h"
+#include "GameFramework/Actor.h"
+#include "Engine/World.h"
 
-// Sets default values for this component's properties
 UHealthComponent::UHealthComponent()
 {
-	// Set this component to be initialized when the game starts, and to be ticked every frame.  You can turn these features
-	// off to improve performance if you don't need them.
-	PrimaryComponentTick.bCanEverTick = false;
-
-	// ...
+	// Enable ticking so passive health regeneration can run smoothly over time
+	PrimaryComponentTick.bCanEverTick = true;
 }
 
-
-// Called when the game starts
 void UHealthComponent::BeginPlay()
 {
+	// Call parent component BeginPlay
 	Super::BeginPlay();
 
 	// Initialize current health to full capacity at the start of play
@@ -28,15 +25,35 @@ void UHealthComponent::BeginPlay()
 	{
 		// Ensure the owning actor is allowed to receive Unreal damage events
 		Owner->SetCanBeDamaged(true);
+
 		// Register HandleTakeAnyDamage to run whenever Unreal's ApplyDamage hits this actor
-		Owner->OnTakeAnyDamage.AddDynamic(this, &UHealthComponent::HandleTakeAnyDamage);
+		Owner->OnTakeAnyDamage.AddUniqueDynamic(this, &UHealthComponent::HandleTakeAnyDamage);
 	}
 	else
 	{
 		// Log a warning if the component somehow has no valid owner
 		UE_LOG(LogTemp, Warning, TEXT("HealthComponent has no valid Owner in BeginPlay."));
 	}
-	
+}
+
+void UHealthComponent::Heal(float HealAmount)
+{
+	// Ignore invalid heals or healing an already dead target
+	if (HealAmount <= 0.0f || bIsDead || CurrentHealth >= MaxHealth)
+	{
+		return;
+	}
+
+	// Add healing amount and clamp between 0 and MaxHealth
+	float PreviousHealth = CurrentHealth;
+	CurrentHealth = FMath::Clamp(CurrentHealth + HealAmount, 0.0f, MaxHealth);
+	float ActualHealed = CurrentHealth - PreviousHealth;
+
+	// Notify any bound UI or floating health bars of the new health value
+	if (ActualHealed > 0.0f)
+	{
+		OnHealthChanged.Broadcast(CurrentHealth, MaxHealth, ActualHealed);
+	}
 }
 
 void UHealthComponent::HandleTakeAnyDamage(AActor* DamagedActor, float Damage, const UDamageType* DamageType, AController* InstigatedBy, AActor* DamageCauser)
@@ -47,24 +64,17 @@ void UHealthComponent::HandleTakeAnyDamage(AActor* DamagedActor, float Damage, c
 		return;
 	}
 
+	// Record the timestamp of this hit to pause passive regeneration temporarily
+	if (GetWorld())
+	{
+		LastDamageTime = GetWorld()->GetTimeSeconds();
+	}
+
 	// Subtract incoming damage and clamp health between 0 and MaxHealth
 	CurrentHealth = FMath::Clamp(CurrentHealth - Damage, 0.0f, MaxHealth);
 
-	// Print live damage feedback to the screen for testing and demo verification
-	if (GEngine && DamagedActor)
-	{
-		FString HealthMsg = FString::Printf(
-			TEXT("%s took %.1f damage | Health: %.1f / %.1f"),
-			*DamagedActor->GetName(),
-			Damage,
-			CurrentHealth,
-			MaxHealth
-		);
-		GEngine->AddOnScreenDebugMessage(-1, 2.5f, FColor::Yellow, HealthMsg);
-	}
-
 	// Notify any bound UI or feedback listeners that health changed
-	OnHealthChanged.Broadcast(CurrentHealth, MaxHealth, Damage);
+	OnHealthChanged.Broadcast(CurrentHealth, MaxHealth, -Damage);
 
 	// Check if health has reached zero to trigger the death/disabled state once
 	if (CurrentHealth <= 0.0f)
@@ -77,11 +87,20 @@ void UHealthComponent::HandleTakeAnyDamage(AActor* DamagedActor, float Damage, c
 	}
 }
 
-// Called every frame
 void UHealthComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
+	// Call parent component TickComponent
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
-	// ...
+	// Check if regeneration is enabled, target is alive, and health is below maximum
+	if (bCanRegenerate && !bIsDead && CurrentHealth < MaxHealth && GetWorld())
+	{
+		// Wait until RegenDelay seconds have passed since the last time damage was taken
+		float TimeSinceDamage = GetWorld()->GetTimeSeconds() - LastDamageTime;
+		if (TimeSinceDamage >= RegenDelay)
+		{
+			// Restore a small fraction of health scaled by frame DeltaTime
+			Heal(RegenRate * DeltaTime);
+		}
+	}
 }
-
