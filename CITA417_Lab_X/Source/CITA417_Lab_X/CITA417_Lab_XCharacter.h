@@ -85,6 +85,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Combat")
 	void IncreaseDamageMultiplier(float BonusAmount);
 
+	// Returns the character's HealthComponent so pickups can apply healing
+	UFUNCTION(BlueprintPure, Category = "Components")
+	class UHealthComponent* GetHealthComponent() const { return HealthComp; }
+
 
 protected:
 
