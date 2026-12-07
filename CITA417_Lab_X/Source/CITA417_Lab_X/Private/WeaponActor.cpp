@@ -34,15 +34,11 @@ void AWeaponActor::BeginPlay()
 	
 }
 
-void AWeaponActor::Fire()
+void AWeaponActor::Fire(float DamageMultiplier)
 {
 	// Enforce attack cooldown before executing a new trace
 	if (!bCanFire)
 	{
-		if (GEngine)
-		{
-			GEngine->AddOnScreenDebugMessage(2, 1.0f, FColor::Orange, TEXT("Weapon cooling down..."));
-		}
 		return;
 	}
 
@@ -77,26 +73,37 @@ void AWeaponActor::Fire()
 	FHitResult HitResult;
 	bool bHit = World->LineTraceSingleByChannel(HitResult, EyeLocation, TraceEnd, ECC_Visibility, QueryParams);
 
-	// Determine start point for visual debug line (weapon mesh location if available)
+	// Determine start point and laser beam color (Cyan for player, Red for enemy AI)
 	FVector MuzzleOrigin = WeaponMesh ? WeaponMesh->GetComponentLocation() : EyeLocation;
+	APawn* OwnerPawn = Cast<APawn>(WeaponOwner);
+	FColor LaserColor = (OwnerPawn && OwnerPawn->IsPlayerControlled()) ? FColor::Cyan : FColor::Red;
+
+	// Calculate final damage scaled by the character's current damage multiplier
+	float FinalDamage = BaseDamage * FMath::Max(1.0f, DamageMultiplier);
 
 	if (bHit)
 	{
-		// Draw red debug trace line and impact sphere on hit
-		DrawDebugLine(World, MuzzleOrigin, HitResult.ImpactPoint, FColor::Red, false, 1.5f, 0, 2.0f);
-		DrawDebugSphere(World, HitResult.ImpactPoint, 12.0f, 12, FColor::Red, false, 1.5f);
+		// Draw laser beam and impact sphere on hit
+		DrawDebugLine(World, MuzzleOrigin, HitResult.ImpactPoint, LaserColor, false, 0.25f, 0, 2.5f);
+		DrawDebugSphere(World, HitResult.ImpactPoint, 10.0f, 10, LaserColor, false, 0.25f);
 
-		// Apply standard Unreal damage if a valid actor was struck
+		// Apply scaled Unreal damage if a valid actor was struck
 		AActor* HitActor = HitResult.GetActor();
 		if (HitActor)
 		{
-			UGameplayStatics::ApplyDamage(HitActor, BaseDamage, WeaponOwner->GetInstigatorController(), this, UDamageType::StaticClass());
+			UGameplayStatics::ApplyDamage(
+				HitActor,
+				FinalDamage,
+				WeaponOwner->GetInstigatorController(),
+				this,
+				UDamageType::StaticClass()
+			);
 		}
 	}
 	else
 	{
-		// Draw green debug trace line when shot misses
-		DrawDebugLine(World, MuzzleOrigin, TraceEnd, FColor::Green, false, 1.5f, 0, 1.5f);
+		// Draw laser beam across full range when shot misses
+		DrawDebugLine(World, MuzzleOrigin, TraceEnd, LaserColor, false, 0.25f, 0, 2.0f);
 	}
 }
 

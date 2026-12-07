@@ -11,6 +11,9 @@
 #include "EnhancedInputSubsystems.h"
 #include "InputActionValue.h"
 #include "CITA417_Lab_X.h"
+#include "Kismet/GameplayStatics.h"
+#include "DrawDebugHelpers.h"
+
 // Include WeaponActor for spawning and firing the equipped weapon
 #include "WeaponActor.h"
 // Include TimerManager for resetting the attack animation flag
@@ -87,6 +90,9 @@ void ACITA417_Lab_XCharacter::SetupPlayerInputComponent(UInputComponent* PlayerI
 
 		// Bind Attack input action to trigger weapon firing
 		EnhancedInputComponent->BindAction(AttackAction, ETriggerEvent::Started, this, &ACITA417_Lab_XCharacter::Attack);
+
+		// Bind Q key input action to toggle between Laser Rifle and Unarmed Melee
+		EnhancedInputComponent->BindAction(SwitchStanceAction, ETriggerEvent::Started, this, &ACITA417_Lab_XCharacter::ToggleWeaponStance);
 
 	}
 	else
@@ -275,28 +281,132 @@ void ACITA417_Lab_XCharacter::BeginPlay()
 
 void ACITA417_Lab_XCharacter::Attack()
 {
-	// Safely validate EquippedWeapon so missing configuration never crashes the game
-	if (!EquippedWeapon)
-	{
-		if (GEngine)
-		{
-			GEngine->AddOnScreenDebugMessage(3, 2.0f, FColor::Red, TEXT("Attack Failed: No Weapon Equipped!"));
-		}
-		return;
-	}
-
 	// Set attacking state flag for Animation Blueprint integration
 	bIsAttacking = true;
 
-	// Schedule reset of bIsAttacking after 0.3 seconds
+	// Schedule reset of bIsAttacking after 0.35 seconds
 	if (GetWorld())
 	{
-		GetWorld()->GetTimerManager().SetTimer(AttackAnimTimerHandle, this, &ACITA417_Lab_XCharacter::ResetAttackState, 0.3f, false);
+		GetWorld()->GetTimerManager().SetTimer(AttackAnimTimerHandle, this, &ACITA417_Lab_XCharacter::ResetAttackState, 0.35f, false);
 	}
 
-	// Delegate hit detection and damage delivery to the weapon actor
-	EquippedWeapon->Fire();
+	// Branch between Armed Laser Rifle fire and Unarmed Melee strike
+	if (bIsRifleEquipped)
+	{
+		// Safely validate EquippedWeapon before firing laser
+		if (!EquippedWeapon)
+		{
+			if (GEngine)
+			{
+				GEngine->AddOnScreenDebugMessage(3, 2.0f, FColor::Red, TEXT("Attack Failed: No Weapon Equipped!"));
+			}
+			return;
+		}
+
+		// Fire laser rifle scaled by current DamageMultiplier
+		EquippedWeapon->Fire(DamageMultiplier);
+	}
+	else
+	{
+		// Perform close-range melee attack when rifle is holstered on back
+		PerformMeleeAttack();
+	}
 }
+
+void ACITA417_Lab_XCharacter::ToggleWeaponStance()
+{
+	// Flip stance between Rifle Armed and Unarmed Melee
+	bIsRifleEquipped = !bIsRifleEquipped;
+
+	// Re-attach EquippedWeapon between hand_r (armed) and spine_03
+	if (EquippedWeapon && GetMesh())
+	{
+		FName TargetSocket = bIsRifleEquipped ? WeaponSocketName : HolsterSocketName;
+		EquippedWeapon->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, TargetSocket);
+
+		// Adjust relative offset slightly when holstered on the back so it sits cleanly
+		if (!bIsRifleEquipped)
+		{
+			EquippedWeapon->SetActorRelativeLocation(FVector(15.0f, -12.0f, 5.0f));
+			EquippedWeapon->SetActorRelativeRotation(FRotator(0.0f, 180.0f, 65.0f));
+		}
+		else
+		{
+			EquippedWeapon->SetActorRelativeLocation(FVector::ZeroVector);
+			EquippedWeapon->SetActorRelativeRotation(FRotator::ZeroRotator);
+		}
+	}
+
+	// Display clear stance feedback on screen for player testing
+	if (GEngine && IsPlayerControlled())
+	{
+		FString StanceText = bIsRifleEquipped ? TEXT("Stance: LASER RIFLE") : TEXT("Stance: UNARMED MELEE");
+		GEngine->AddOnScreenDebugMessage(4, 1.5f, FColor::Green, StanceText);
+	}
+}
+
+void ACITA417_Lab_XCharacter::PerformMeleeAttack()
+{
+	// Validate world reference before tracing
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	// Trace forward from chest height across MeleeRange
+	FVector StartLocation = GetActorLocation() + FVector(0.0f, 0.0f, 40.0f);
+	FVector EndLocation = StartLocation + (GetActorForwardVector() * MeleeRange);
+
+	// Ignore self and holstered weapon during melee sweep
+	FCollisionQueryParams QueryParams;
+	QueryParams.AddIgnoredActor(this);
+	if (EquippedWeapon)
+	{
+		QueryParams.AddIgnoredActor(EquippedWeapon);
+	}
+
+	// Perform a sphere sweep so melee strikes feel responsive in close combat.
+	FHitResult HitResult;
+	bool bHit = World->SweepSingleByChannel(
+		HitResult,
+		StartLocation,
+		EndLocation,
+		FQuat::Identity,
+		ECC_Visibility,
+		FCollisionShape::MakeSphere(45.0f),
+		QueryParams
+	);
+
+	// Draw brief melee arc feedback
+	DrawDebugLine(World, StartLocation, EndLocation, FColor::Yellow, false, 0.2f, 0, 3.0f);
+
+	if (bHit && HitResult.GetActor())
+	{
+		// Apply melee damage scaled by DamageMultiplier
+		float FinalMeleeDamage = MeleeBaseDamage * FMath::Max(1.0f, DamageMultiplier);
+		UGameplayStatics::ApplyDamage(
+			HitResult.GetActor(),
+			FinalMeleeDamage,
+			GetController(),
+			this,
+			UDamageType::StaticClass()
+		);
+	}
+}
+
+void ACITA417_Lab_XCharacter::IncreaseDamageMultiplier(float BonusAmount)
+{
+	// Add permanent damage bonus.
+	DamageMultiplier += FMath::Max(0.0f, BonusAmount);
+
+	if (GEngine && IsPlayerControlled())
+	{
+		FString Msg = FString::Printf(TEXT("Weapon Damage Upgraded! Multiplier: %.2fx"), DamageMultiplier);
+		GEngine->AddOnScreenDebugMessage(5, 2.5f, FColor::Cyan, Msg);
+	}
+}
+
 
 void ACITA417_Lab_XCharacter::ResetAttackState()
 {

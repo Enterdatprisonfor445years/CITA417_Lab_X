@@ -54,7 +54,11 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Input")
 	UInputAction* AttackAction;
 
-	/** Mouse Look Input Action */
+	// Input Action for toggling between Laser Rifle and Unarmed Melee.
+	UPROPERTY(EditAnywhere, Category = "Input")
+	UInputAction* SwitchStanceAction;
+
+	// Mouse Look Input Action
 	UPROPERTY(EditAnywhere, Category="Input")
 	UInputAction* MouseLookAction;
 
@@ -72,6 +76,15 @@ public:
 	// Handles player attack input and delegates firing to EquippedWeapon
 	UFUNCTION(BlueprintCallable, Category = "Combat")
 	void Attack();
+
+	// Switches between Armed Laser Rifle (hand_r) and Holstered Unarmed Melee (spine_03)
+	UFUNCTION(BlueprintCallable, Category = "Combat")
+	void ToggleWeaponStance();
+
+	// Permanently increases character weapon and melee damage multiplier from pickups
+	UFUNCTION(BlueprintCallable, Category = "Combat")
+	void IncreaseDamageMultiplier(float BonusAmount);
+
 
 protected:
 
@@ -128,6 +141,29 @@ protected:
 	// Socket name on the skeletal mesh where the weapon attaches
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat")
 	FName WeaponSocketName = TEXT("hand_r");
+
+	// Socket name on the character's back where the rifle is holstered in melee stance
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat")
+	FName HolsterSocketName = TEXT("spine_03");
+
+	// True when Laser Rifle is equipped in hand; false when holstered on back for Melee
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character State")
+	bool bIsRifleEquipped = true;
+
+	// Current damage multiplier increased by enemy weapon-upgrade drops
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Combat")
+	float DamageMultiplier = 1.0f;
+
+	// Base damage dealt by close-range unarmed melee attacks
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Melee")
+	float MeleeBaseDamage = 35.0f;
+
+	// Maximum forward reach in centimeters for unarmed melee strikes
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Melee")
+	float MeleeRange = 180.0f;
+
+	// Executes a close-range forward sweep trace when attacking in unarmed melee stance
+	void PerformMeleeAttack();
 
 	// Timer handle to reset bIsAttacking after the attack pulse
 	FTimerHandle AttackAnimTimerHandle;

@@ -15,9 +15,9 @@ public:
 	// Sets default values for this actor's properties
 	AWeaponActor();
 
-	// Public attack entry point called by the owning character
+	// Public attack entry point called by the owning character with the current damage multiplier.
 	UFUNCTION(BlueprintCallable, Category = "Weapon")
-	virtual void Fire();
+	virtual void Fire(float DamageMultiplier = 1.0f);
 
 protected:
 	// Called when the game starts or when spawned

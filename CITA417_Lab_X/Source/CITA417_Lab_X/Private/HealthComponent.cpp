@@ -5,6 +5,7 @@
 #include "GameFramework/Actor.h"
 #include "Engine/World.h"
 
+
 UHealthComponent::UHealthComponent()
 {
 	// Enable ticking so passive health regeneration can run smoothly over time
