@@ -6,17 +6,17 @@ Extensions:
 
 
 
-Enemy Spawn
+Enemy Spawn Blue print (BP\_WaveManager)
 
-3 waves
+3 waves of enemies, final boss in the last wave (BP\_WaveManager
 
-Enemy health bar
+Overhead enemy health bar implementation (WBP\_EnemyHealthBar)
 
-Big boss
-
-Weapon Movement animation
+Assault Rifle asset implementation (BP\_Weapon)
 
 put away weapon (Q key)
+
+attack boost \& health drops (PickupActor, BP\_Pickup\_SmallHeal, BP\_Pickup\_LargeHeal, BP\_Pickup\_DamageBoost)
 
 
 
