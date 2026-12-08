@@ -20,7 +20,8 @@ public class CITA417_Lab_X : ModuleRules
 			"UMG",
 			"Slate",
 			"AIModule",
-			"GameplayTasks"
+			"GameplayTasks",
+			"NavigationSystem"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });
