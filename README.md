@@ -20,3 +20,13 @@ attack boost \& health drops (PickupActor, BP\_Pickup\_SmallHeal, BP\_Pickup\_La
 
 
 
+Controls:
+
+&#x20;
+
+* equip/unequip weapon (Q)
+* WASD movement
+* sprint (Shift)
+* Shoot (Right Click)
+* Jump(Space)
+
